@@ -37,3 +37,11 @@ Grab the latest R8-optimized release APK from the [Releases](../../releases) pag
 ```bash
 ./gradlew testDebugUnitTest :app:assembleRelease
 ```
+
+## Contributing
+
+Contributions, bug reports, and feature requests are welcome! See [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines on building locally, running tests, and submitting pull requests.
+
+## License
+
+Licensed under the [MIT License](LICENSE).

@@ -113,40 +113,6 @@ class ScannerVisionAndExportRoundTripTest {
     }
 
     @Test
-    fun quadDetectorFindsRealPaperWhenSamplePresent() {
-        val sampleDir = File("/home/antigravity/upload/f5bdb7ec-603b-41db-af25-ce17a7e2d0dc")
-        if (!sampleDir.exists()) return
-        val detector = QuadDetector()
-
-        val samples = listOf(
-            "Screenshot_2026-12-23-10-46-23-451_com.meatproxy.quickdocuments-i71uqr.jpg",
-            "Screenshot_2026-12-23-10-46-19-152_com.meatproxy.quickdocuments-p6qbak.jpg",
-            "Screenshot_2026-12-23-10-46-17-282_com.meatproxy.quickdocuments-9xsda9.jpg"
-        )
-        for (name in samples) {
-            val sampleFile = File(sampleDir, name)
-            if (!sampleFile.exists()) continue
-            val full = android.graphics.BitmapFactory.decodeFile(sampleFile.absolutePath) ?: continue
-            // Crop to the camera preview area above the bottom shutter bar (y in 8%..82%)
-            val previewCrop = Bitmap.createBitmap(
-                full,
-                0,
-                (full.height * 0.08f).toInt(),
-                full.width,
-                (full.height * 0.74f).toInt()
-            )
-            full.recycle()
-            val detected = detector.detectFromBitmap(previewCrop)
-            previewCrop.recycle()
-            assertNotNull("Expected QuadDetector to detect paper in $name", detected)
-            assertTrue(
-                "Detected quad in $name should be valid document region, got $detected (area=${detected!!.area()})",
-                detected.isConvex() && detected.area() in 0.12f..0.75f
-            )
-        }
-    }
-
-    @Test
     fun imageEnhancerProducesCleanOutputForAllFilters() {
         val w = 120
         val h = 120
