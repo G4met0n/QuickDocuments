@@ -33,6 +33,8 @@ class AppContainer(context: Context) {
     val searchEngine: DocumentSearchEngine = DocumentSearchEngine()
     val tessdataManager: TessdataManager = TessdataManager(appContext)
     val ocrEngine: TesseractOcrEngine = TesseractOcrEngine(tessdataManager)
+    val quadDetector: com.meatproxy.quickdocuments.core.scanner.vision.QuadDetector =
+        com.meatproxy.quickdocuments.core.scanner.vision.QuadDetector(appContext)
     val scanExporter: ScanExporter = ScanExporter()
 
     val documentsDir: File = File(appContext.filesDir, "documents").apply { mkdirs() }

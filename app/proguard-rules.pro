@@ -14,3 +14,7 @@
     public static **[] values();
     public static ** valueOf(java.lang.String);
 }
+
+# Keep ONNX Runtime JNI bridge classes for DocAligner neural document detector
+-keep class ai.onnxruntime.** { *; }
+-dontwarn ai.onnxruntime.**

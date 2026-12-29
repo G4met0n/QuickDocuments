@@ -17,7 +17,7 @@ A fast, 100% offline, privacy-first Android document scanner and universal multi
 - **Zoom & Navigation:** Pinch, double-tap, slider, and pill controls from **25% to 400%**, free 2D panning & inertial fling when zoomed > 100% to reach every document edge, single-tap immersive chrome toggle, Table of Contents outline, and **bright yellow in-document search highlighting** (including PDF coordinate highlights).
 
 ### Offline Camera Document Scanner & OCR
-- Live CameraX quadrilateral document detection (gradient-guided Hough + multi-threshold Otsu region contour) with an **Auto Crop On/Off** toggle.
+- On-device **neural document auto-cropping** powered by **DocAligner (PP-LCNet-100 + BiFPN, Apache-2.0)** running offline on ONNX Runtime CPU: predicts 4 per-corner Gaussian heatmaps with sub-pixel centroid extraction, 3-corner occlusion recovery, multi-view framing (full frame, square center-crop, aspect-preserving letterbox, and 90° test-time rotation), velocity-adaptive temporal smoothing, classical CV fallback, and an **Auto Crop On/Off** toggle.
 - Manual 4-corner perspective editor with a live **2.6× precision magnifier loupe** and live **90° rotation** synced with crop handles.
 - Image filters: **Original**, **Magic Clean**, **Grayscale**, and **B&W Ink** (Sauvola adaptive binarization).
 - Offline **Tesseract 5** OCR bundled with English (`eng.traineddata`) plus custom `.traineddata` import in Settings.

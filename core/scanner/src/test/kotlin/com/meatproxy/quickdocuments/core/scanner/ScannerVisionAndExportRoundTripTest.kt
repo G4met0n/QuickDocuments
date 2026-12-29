@@ -113,6 +113,116 @@ class ScannerVisionAndExportRoundTripTest {
     }
 
     @Test
+    fun neuralDetectorInitializesAndDetectsDocumentWithYuv90Parity() {
+        val modelFile = File("src/main/assets/models/docaligner_lcnet100.onnx")
+        assertTrue("Expected bundled DocAligner ONNX model at ${modelFile.absolutePath}", modelFile.exists())
+
+        val neural = com.meatproxy.quickdocuments.core.scanner.vision.NeuralDocumentDetector.fromModelFile(modelFile)
+        try {
+            assertTrue("Expected ONNX Runtime neural detector to initialize", neural.isAvailable())
+            val detector = QuadDetector(neural)
+
+            // Synthetic printed document on warm wood desk (portable, zero external fixture paths)
+            val w = 320
+            val h = 420
+            val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            val px = IntArray(w * h)
+            for (y in 0 until h) {
+                for (x in 0 until w) {
+                    val grain = ((x * 7 + y * 3) and 15) - 7
+                    px[y * w + x] = Color.rgb(
+                        (142 + grain).coerceIn(0, 255),
+                        (98 + grain / 2).coerceIn(0, 255),
+                        (54 + grain / 2).coerceIn(0, 255)
+                    )
+                }
+            }
+            for (y in 70 until 350) {
+                for (x in 48 until 272) {
+                    val isTextRow = y in 110..310 && (y % 18) in 0..3 && x in 76..244
+                    val v = if (isTextRow) 55 else 242
+                    px[y * w + x] = Color.rgb(v, v, (v - 3).coerceAtLeast(0))
+                }
+            }
+            bmp.setPixels(px, 0, w, 0, 0, w, h)
+
+            val detailed = neural.detectDetailedFromBitmap(bmp, allowMultiView = true)
+            assertNotNull("Expected neural detector to find synthetic document", detailed)
+            val quad = detailed!!.corners
+            assertTrue("Detected quad must be convex", quad.isConvex())
+            assertTrue("Expected reasonable document area, got ${quad.area()}", quad.area() in 0.20f..0.65f)
+
+            val yuvQuad = runYuv90ParityCheck(detector, bmp)
+            bmp.recycle()
+            assertNotNull("Expected YUV420 90deg live camera detection to succeed", yuvQuad)
+            val maxErr = maxOf(
+                kotlin.math.hypot((yuvQuad!!.topLeft.x - quad.topLeft.x).toDouble(), (yuvQuad.topLeft.y - quad.topLeft.y).toDouble()),
+                kotlin.math.hypot((yuvQuad.topRight.x - quad.topRight.x).toDouble(), (yuvQuad.topRight.y - quad.topRight.y).toDouble()),
+                kotlin.math.hypot((yuvQuad.bottomRight.x - quad.bottomRight.x).toDouble(), (yuvQuad.bottomRight.y - quad.bottomRight.y).toDouble()),
+                kotlin.math.hypot((yuvQuad.bottomLeft.x - quad.bottomLeft.x).toDouble(), (yuvQuad.bottomLeft.y - quad.bottomLeft.y).toDouble())
+            )
+            assertTrue("YUV420 90deg parity diff too large: $maxErr", maxErr < 0.05)
+        } finally {
+            neural.close()
+        }
+    }
+
+    private fun runYuv90ParityCheck(detector: QuadDetector, uprightBmp: Bitmap): com.meatproxy.quickdocuments.core.model.QuadCorners? {
+        // Rotate uprightBmp 270deg CW (90deg CCW) in pure Kotlin so sensor + 90deg CW recovers uprightBmp
+        val uw = uprightBmp.width
+        val uh = uprightBmp.height
+        val upPixels = IntArray(uw * uh)
+        uprightBmp.getPixels(upPixels, 0, uw, 0, 0, uw, uh)
+
+        val w = uh
+        val h = uw
+        val pixels = IntArray(w * h)
+        for (uy in 0 until uh) {
+            for (ux in 0 until uw) {
+                val sx = uy
+                val sy = h - 1 - ux
+                pixels[sy * w + sx] = upPixels[uy * uw + ux]
+            }
+        }
+
+        val yBytes = ByteArray(w * h)
+        val cw = (w + 1) / 2
+        val ch = (h + 1) / 2
+        val uBytes = ByteArray(cw * ch)
+        val vBytes = ByteArray(cw * ch)
+        for (y in 0 until h) {
+            for (x in 0 until w) {
+                val c = pixels[y * w + x]
+                val r = (c shr 16) and 0xFF
+                val g = (c shr 8) and 0xFF
+                val b = c and 0xFF
+                val yv = (0.299 * r + 0.587 * g + 0.114 * b).toInt().coerceIn(0, 255)
+                yBytes[y * w + x] = yv.toByte()
+                if ((y and 1) == 0 && (x and 1) == 0) {
+                    val uv = (-0.168736 * r - 0.331264 * g + 0.5 * b + 128.0).toInt().coerceIn(0, 255)
+                    val vv = (0.5 * r - 0.418688 * g - 0.081312 * b + 128.0).toInt().coerceIn(0, 255)
+                    val ci = (y shr 1) * cw + (x shr 1)
+                    uBytes[ci] = uv.toByte()
+                    vBytes[ci] = vv.toByte()
+                }
+            }
+        }
+        return detector.detectFromYuv420(
+            yBytes = yBytes,
+            yRowStride = w,
+            uBytes = uBytes,
+            uRowStride = cw,
+            uPixelStride = 1,
+            vBytes = vBytes,
+            vRowStride = cw,
+            vPixelStride = 1,
+            width = w,
+            height = h,
+            rotationDegrees = 90
+        )
+    }
+
+    @Test
     fun imageEnhancerProducesCleanOutputForAllFilters() {
         val w = 120
         val h = 120

@@ -14,7 +14,11 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
 
-class QuadDetector {
+class QuadDetector(
+    private val neuralDetector: NeuralDocumentDetector? = null
+) {
+    constructor(context: android.content.Context) : this(NeuralDocumentDetector.fromContext(context))
+
     private data class Pt(val x: Float, val y: Float)
 
     private data class HoughLine(
@@ -26,6 +30,10 @@ class QuadDetector {
     )
 
     fun detectFromBitmap(bitmap: Bitmap): QuadCorners? {
+        // Primary path (industry standard): On-device neural corner heatmap detection (DocAligner LCNet-100)
+        neuralDetector?.detectFromBitmap(bitmap)?.let { return it }
+
+        // Fallback path: Classical dual-path Hough + Otsu region contour detector
         val maxDim = 240
         val scale = min(1f, maxDim.toFloat() / max(bitmap.width, bitmap.height).coerceAtLeast(1))
         val w = (bitmap.width * scale).roundToInt().coerceAtLeast(32)
@@ -48,6 +56,48 @@ class QuadDetector {
             luma[i] = ((77 * r + 150 * g + 29 * b) shr 8).toByte()
         }
         return detectFromLuma(luma, w, h)
+    }
+
+    /**
+     * Full-color live CameraX YUV_420_888 detection: runs the on-device neural model directly on
+     * upright downsampled BGR pixels, with automatic fallback to classical Y-plane detection.
+     */
+    fun detectFromYuv420(
+        yBytes: ByteArray,
+        yRowStride: Int,
+        uBytes: ByteArray,
+        uRowStride: Int,
+        uPixelStride: Int,
+        vBytes: ByteArray,
+        vRowStride: Int,
+        vPixelStride: Int,
+        width: Int,
+        height: Int,
+        rotationDegrees: Int = 0
+    ): QuadCorners? {
+        if (neuralDetector != null && neuralDetector.isAvailable()) {
+            return neuralDetector.detectFromYuv420(
+                yBytes = yBytes,
+                yRowStride = yRowStride,
+                uBytes = uBytes,
+                uRowStride = uRowStride,
+                uPixelStride = uPixelStride,
+                vBytes = vBytes,
+                vRowStride = vRowStride,
+                vPixelStride = vPixelStride,
+                width = width,
+                height = height,
+                rotationDegrees = rotationDegrees
+            )
+        }
+
+        return detectFromLuma(
+            luma = yBytes,
+            width = width,
+            height = height,
+            rowStride = yRowStride,
+            rotationDegrees = rotationDegrees
+        )
     }
 
     /**
@@ -804,14 +854,21 @@ class QuadSmoother(
             dist(prev.bottomLeft, detected.bottomLeft)
         )
 
+        // Adaptive One-Euro-style velocity smoothing: strong damping when still, fast tracking when moving
+        val effectiveAlpha = when {
+            maxDelta < 0.012f -> (alpha * 0.60f).coerceIn(0.15f, 0.35f)
+            maxDelta < 0.045f -> alpha
+            else -> (alpha + (maxDelta - 0.045f) * 2.2f).coerceIn(alpha, 0.72f)
+        }
+
         val smoothed = if (maxDelta > 0.25f) {
             detected
         } else {
             QuadCorners(
-                topLeft = lerp(prev.topLeft, detected.topLeft, alpha),
-                topRight = lerp(prev.topRight, detected.topRight, alpha),
-                bottomRight = lerp(prev.bottomRight, detected.bottomRight, alpha),
-                bottomLeft = lerp(prev.bottomLeft, detected.bottomLeft, alpha)
+                topLeft = lerp(prev.topLeft, detected.topLeft, effectiveAlpha),
+                topRight = lerp(prev.topRight, detected.topRight, effectiveAlpha),
+                bottomRight = lerp(prev.bottomRight, detected.bottomRight, effectiveAlpha),
+                bottomLeft = lerp(prev.bottomLeft, detected.bottomLeft, effectiveAlpha)
             )
         }
         current = smoothed

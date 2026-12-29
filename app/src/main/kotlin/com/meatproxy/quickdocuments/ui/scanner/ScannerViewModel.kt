@@ -61,7 +61,8 @@ class ScannerViewModel(
     private val _uiState = MutableStateFlow(ScannerUiState())
     val uiState: StateFlow<ScannerUiState> = _uiState.asStateFlow()
 
-    private val quadDetector = QuadDetector()
+    val quadDetector: QuadDetector
+        get() = container.quadDetector
     private val sessionDir: File = File(container.appContext.cacheDir, "scan_session_${System.currentTimeMillis()}").apply {
         mkdirs()
     }

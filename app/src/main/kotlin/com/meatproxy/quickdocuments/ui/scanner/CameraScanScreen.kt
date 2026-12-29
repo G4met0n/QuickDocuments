@@ -118,7 +118,7 @@ fun CameraScanScreen(
     val cameraRef = remember { mutableStateOf<Camera?>(null) }
     val imageCaptureRef = remember { mutableStateOf<ImageCapture?>(null) }
     val analysisExecutor = remember { Executors.newSingleThreadExecutor() }
-    val detector = remember { QuadDetector() }
+    val detector = remember(viewModel) { viewModel.quadDetector }
     val smoother = remember { QuadSmoother() }
 
     LaunchedEffect(autoCrop) {
@@ -202,23 +202,49 @@ fun CameraScanScreen(
                                             stableFrames = 0
                                             return@setAnalyzer
                                         }
-                                        val plane = imageProxy.planes[0]
-                                        val buffer = plane.buffer
-                                        val bytes = ByteArray(buffer.remaining())
-                                        buffer.get(bytes)
+                                        val planes = imageProxy.planes
+                                        val yPlane = planes[0]
+                                        val yBuf = yPlane.buffer
+                                        val yBytes = ByteArray(yBuf.remaining())
+                                        yBuf.get(yBytes)
+
                                         val rot = imageProxy.imageInfo.rotationDegrees
                                         val uprightW = if (rot == 90 || rot == 270) imageProxy.height else imageProxy.width
                                         val uprightH = if (rot == 90 || rot == 270) imageProxy.width else imageProxy.height
                                         frameWidth = uprightW
                                         frameHeight = uprightH
 
-                                        val quad = detector.detectFromLuma(
-                                            luma = bytes,
-                                            width = imageProxy.width,
-                                            height = imageProxy.height,
-                                            rowStride = plane.rowStride,
-                                            rotationDegrees = rot
-                                        )
+                                        val quad = if (planes.size >= 3) {
+                                            val uPlane = planes[1]
+                                            val vPlane = planes[2]
+                                            val uBuf = uPlane.buffer
+                                            val vBuf = vPlane.buffer
+                                            val uBytes = ByteArray(uBuf.remaining())
+                                            val vBytes = ByteArray(vBuf.remaining())
+                                            uBuf.get(uBytes)
+                                            vBuf.get(vBytes)
+                                            detector.detectFromYuv420(
+                                                yBytes = yBytes,
+                                                yRowStride = yPlane.rowStride,
+                                                uBytes = uBytes,
+                                                uRowStride = uPlane.rowStride,
+                                                uPixelStride = uPlane.pixelStride,
+                                                vBytes = vBytes,
+                                                vRowStride = vPlane.rowStride,
+                                                vPixelStride = vPlane.pixelStride,
+                                                width = imageProxy.width,
+                                                height = imageProxy.height,
+                                                rotationDegrees = rot
+                                            )
+                                        } else {
+                                            detector.detectFromLuma(
+                                                luma = yBytes,
+                                                width = imageProxy.width,
+                                                height = imageProxy.height,
+                                                rowStride = yPlane.rowStride,
+                                                rotationDegrees = rot
+                                            )
+                                        }
                                         val smooth = smoother.update(quad)
                                         detectedQuad = smooth
                                         stableFrames = smoother.stableFrameCount
