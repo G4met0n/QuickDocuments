@@ -30,7 +30,7 @@ A fast, 100% offline, privacy-first Android document scanner and universal multi
 
 ## Download APK
 
-Grab the latest R8-optimized release APK from the [Releases](../../releases) page or directly from [`releases/QuickDocuments-v1.0.0-release.apk`](releases/QuickDocuments-v1.0.0-release.apk).
+Grab the latest R8-optimized release APK from the [Releases](../../releases) page or directly from [`releases/QuickDocuments-v1.1.0-release.apk`](releases/QuickDocuments-v1.1.0-release.apk).
 
 ## Building from Source
 
